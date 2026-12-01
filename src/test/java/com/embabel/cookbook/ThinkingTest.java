@@ -15,6 +15,7 @@
  */
 package com.embabel.cookbook;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -63,24 +64,24 @@ class ThinkingTest {
         ThinkingResponse<TravelPlan> response = runner
             .withSystemPrompt( // <3>
                 """
-                     You are travel assistant.
-                     You MUST:
-                   1. Provide reasoning inside <decision_reasoning>...</decision_reasoning>
-                   2. Keep reasoning concise (3-5 bullet points)
-                   3. Explain why the itinerary is optimal.
-
-                   <decision_reasoning>
-                   Explain:
-                   - time constraint
-                   - risk of being late
-                   - trade-offs
-                   </decision_reasoning>
-                   """)
+                You are a travel assistant.
+                You MUST:
+                1. Provide reasoning inside <decision_reasoning>...</decision_reasoning>, BEFORE the JSON object
+                2. Keep reasoning concise (3-5 bullet points)
+                You MUST NOT put the reasoning inside the JSON object (not in any field, no extra fields).
+                The JSON-only instructions below apply to the JSON object only.
+                """)
             .thinking() // <4>
             .createObject("""
                 Create a short travel plan for a three-day trip from London to Paris.
                 Include major landmarks.
                 Make the most optimal and balanced itinerary.
+
+                Your reasoning should explain:
+                - time constraint
+                - risk of being late
+                - trade-offs
+                - why the itinerary is optimal
                 """, TravelPlan.class); // <5>
 
         logger.info("Positive thinking response: {}", response);
@@ -89,7 +90,9 @@ class ThinkingTest {
         assertNotNull(response);
         assertTrue(response.hasResult());
         assertNotNull(response.getResult());
-        assertTrue(response.hasThinking()); // <5>
+        assertTrue(response.hasThinking()); // <6>
+        assertFalse(response.getResult().toString().contains("<decision_reasoning>"),
+            "Reasoning must not leak into TravelPlan fields"); // <7>
     }
     // end::positive[]
 
@@ -104,24 +107,24 @@ class ThinkingTest {
         ThinkingResponse<TravelPlan> response = runner
             .withSystemPrompt( // <3>
                 """
-                     You are travel assistant.
-                     You MUST:
-                   1. Provide reasoning inside <decision_reasoning>...</decision_reasoning>
-                   2. Keep reasoning concise (3-5 bullet points)
-                   3. Explain why the itinerary is optimal.
-
-                   <decision_reasoning>
-                   Explain:
-                   - time constraint
-                   - risk of being late
-                   - trade-offs
-                   </decision_reasoning>
-                   """)
+                You are a travel assistant.
+                You MUST:
+                1. Provide reasoning inside <decision_reasoning>...</decision_reasoning>, BEFORE the JSON object
+                2. Keep reasoning concise (3-5 bullet points)
+                You MUST NOT put the reasoning inside the JSON object (not in any field, no extra fields).
+                The JSON-only instructions below apply to the JSON object only.
+                """)
             .thinking() // <4>
             .createObjectIfPossible("""
                 Create a short travel plan for a half-day trip from New York to Sydney.
                 Include major landmarks.
                 Make the most optimal and balanced itinerary.
+
+                Your reasoning should explain:
+                - time constraint
+                - risk of being late
+                - trade-offs
+                - why the itinerary is optimal
                 """, TravelPlan.class); // <5>
 
         logger.info("Nullable thinking response: {}", response);
@@ -132,6 +135,7 @@ class ThinkingTest {
         assertNull(response.getResult());
         assertNotNull(response.getException());
         assertInstanceOf(ThinkingException.class, response.getException());
+        assertTrue(response.hasThinking()); // <6>
      }
     // end::nullable[]
 }

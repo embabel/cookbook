@@ -39,10 +39,19 @@ include::../src/test/java/com/embabel/cookbook/ThinkingTest.java[tag=bootstrap]
 
 ==== Positive Path
 
-The positive test selects the cookbook default LLM, adds a system prompt that asks for a separate `<decision_reasoning>` block, checks that the runner supports thinking, and then creates a typed `TravelPlan`.
+The positive test selects the cookbook default LLM, checks that the runner supports thinking, and then creates a typed `TravelPlan`.
+The system prompt holds only the role and the output format: reasoning in a `<decision_reasoning>` block before the JSON object, never inside it.
+The user prompt holds the task and what the reasoning should cover.
 The returned `ThinkingResponse` contains the created object, and it also surfaces the extracted reasoning content when the model emits it.
 In this run, the extracted block is tagged `decision_reasoning`, and the chapter log shows both the block content and the tag metadata.
 `getThinkingContent()` prints the reasoning text, while the underlying `ThinkingBlock` also carries the tag name.
+
+Why the format rule matters: for `createObject(...)`, Embabel appends JSON format instructions to the system prompt ("only provide a ... JSON response ... without deviation").
+Without the explicit rule, the model may drop the reasoning, or hide the tags inside a text field of the result (for example `itineraryDescription`).
+The extractor still finds them there, but the object then contains the tags.
+
+A correctly formed answer may log `ERROR ... Could not parse the given text`.
+That is the framework's first parse attempt before it strips the reasoning block; the result is still created.
 
 [source,java]
 ----
@@ -51,11 +60,13 @@ include::../src/test/java/com/embabel/cookbook/ThinkingTest.java[tag=positive]
 
 <1> `ai.withDefaultLlm()` selects the cookbook default model, which is configured in `application-cookbook-test.properties`.
 <2> `supportsThinking()` verifies that the selected model can actually produce thinking blocks.
-<3> `withSystemPrompt(...)` injects the instruction that reasoning must appear inside `<decision_reasoning>`.
+<3> `withSystemPrompt(...)` sets the role and the output format: reasoning in `<decision_reasoning>` before the JSON object, never inside it.
 <4> `runner.thinking()` switches the prompt runner into thinking-aware object creation.
 <5> `createObject(...)` asks for a typed travel plan and returns a `ThinkingResponse`.
-`hasResult()` and `hasThinking()` prove that the call produced both a structured result and extracted reasoning content.
+The user prompt also lists what the reasoning should explain.
+<6> `hasResult()` and `hasThinking()` prove that the call produced both a structured result and extracted reasoning content.
 The logged reasoning content comes from the `decision_reasoning` block in the response.
+<7> The result fields contain no reasoning tags: the reasoning stays out of the object.
 
 ==== Nullable Path
 
@@ -70,12 +81,13 @@ include::../src/test/java/com/embabel/cookbook/ThinkingTest.java[tag=nullable]
 
 <1> `ai.withDefaultLlm()` matches the positive test and keeps the model selection centralized in the test properties.
 <2> `supportsThinking()` verifies that the selected model can actually produce thinking blocks.
-<3> `withSystemPrompt(...)` injects the same reasoning instruction as the positive case.
+<3> `withSystemPrompt(...)` uses the same system prompt as the positive case.
 <4> `runner.thinking()` switches the prompt runner into thinking-aware object creation.
 <5> `createObjectIfPossible(...)` is the nullable thinking-aware API.
 The prompt is intentionally incomplete, so the model has too little travel detail to build a typed plan.
 `result` is expected to be `null`, but the response object itself still exists.
 The failure is surfaced through `response.getException()`, whose message explains why the object could not be created. That is the key difference from the plain nullable API, which would return `null` directly.
+<6> `hasThinking()` shows that the failure still comes with its reasoning: the `decision_reasoning` block explains why the plan is not possible.
 
 === Conclusion
 `ThinkingResponse` is useful when you want typed output and the reasoning that produced it.
